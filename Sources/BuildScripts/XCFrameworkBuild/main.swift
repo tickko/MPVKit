@@ -31,7 +31,7 @@ do {
     try BuildLittleCms().buildALL()
     try BuildPlacebo().buildALL()
     try BuildDav1d().buildALL()
-    try BuildFFMPEG().buildALL()
+    try BuildPrebuiltFFmpeg().buildALL()
 
     // mpv
     try BuildUchardet().buildALL()
@@ -441,6 +441,34 @@ private class BuildMPV: BaseBuild {
         return array
     }
 
+}
+
+
+/// This fork changes mpv only, so it links against the FFmpeg binaries that
+/// MPVKit 1.0.0 already publishes (LGPL build) instead of compiling FFmpeg.
+private class BuildPrebuiltFFmpeg: ZipBaseBuild {
+    private static let url = "https://github.com/mpvkit/MPVKit/releases/download/1.0.0/FFmpeg-all.zip"
+    private static let sha256 = "edf065ee784591b791afa9d6bbee9106a721966f67b00dd1946d5e1017e08daf"
+
+    init() {
+        super.init(library: .FFmpeg)
+    }
+
+    override func beforeBuild() throws {
+        try FileManager.default.createDirectory(atPath: directoryURL.path, withIntermediateDirectories: true, attributes: nil)
+        let zip = directoryURL + "FFmpeg-all.zip"
+        if !FileManager.default.fileExists(atPath: zip.path) {
+            try Utility.launch(path: "wget", arguments: ["-O", zip.path, Self.url], currentDirectoryURL: directoryURL)
+        }
+        let digest = try Utility.launch(path: "/usr/bin/shasum", arguments: ["-a", "256", zip.path], isOutput: true)
+        guard digest.hasPrefix(Self.sha256) else {
+            throw NSError(domain: "FFmpeg-all.zip does not match the MPVKit 1.0.0 checksum", code: 1)
+        }
+        try Utility.launch(path: "/usr/bin/unzip", arguments: ["-o", "-q", zip.path], currentDirectoryURL: directoryURL)
+    }
+
+    // Nothing to publish: Package.swift keeps pointing at MPVKit's FFmpeg.
+    override func afterBuild() throws {}
 }
 
 
